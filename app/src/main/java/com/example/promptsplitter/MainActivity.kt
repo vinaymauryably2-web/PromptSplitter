@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -16,8 +17,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -25,7 +28,6 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -71,17 +73,31 @@ fun PromptSplitterScreen() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(
-            text = "3-Prompt Generator",
-            fontSize = 26.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White
-        )
-        Text(
-            text = "Enter one instruction to generate 3 sequential prompts.",
-            fontSize = 14.sp,
-            color = Color(0xFF94A3B8)
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Image(
+                painter = painterResource(id = R.mipmap.ic_launcher),
+                contentDescription = "Prompt Splitter Logo",
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(14.dp))
+            )
+            Column {
+                Text(
+                    text = "Prompt Splitter",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                Text(
+                    text = "Turn 1 instruction into 3 prompts",
+                    fontSize = 13.sp,
+                    color = Color(0xFF94A3B8)
+                )
+            }
+        }
 
         OutlinedTextField(
             value = apiKey,
@@ -142,7 +158,7 @@ fun PromptSplitterScreen() {
                             statusMessage = "Could not parse 3 prompts from the response."
                         }
                     } catch (e: Exception) {
-                        statusMessage = "Error: ${e.message ?: "Request failed"}"
+                        statusMessage = "Error: " + (e.message ?: "Request failed")
                     } finally {
                         isLoading = false
                     }
@@ -168,7 +184,7 @@ fun PromptSplitterScreen() {
 
         if (statusMessage != null) {
             Text(
-                text = statusMessage!!,
+                text = statusMessage ?: "",
                 color = Color(0xFFF87171),
                 fontSize = 13.sp
             )
@@ -189,7 +205,7 @@ fun PromptSplitterScreen() {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Prompt ${index + 1}",
+                        text = "Prompt " + (index + 1),
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF38BDF8),
                         fontSize = 15.sp
@@ -197,7 +213,7 @@ fun PromptSplitterScreen() {
                     OutlinedButton(
                         onClick = {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            val clip = ClipData.newPlainText("Prompt ${index + 1}", promptText)
+                            val clip = ClipData.newPlainText("Prompt " + (index + 1), promptText)
                             clipboard.setPrimaryClip(clip)
                             copiedIndex = index
                         }
@@ -221,7 +237,7 @@ suspend fun generateThreePrompts(
     modelName: String,
     userInstruction: String
 ): List<String> = withContext(Dispatchers.IO) {
-    val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent?key=$apiKey"
+    val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + modelName + ":generateContent?key=" + apiKey
     val url = URL(endpoint)
     val connection = (url.openConnection() as HttpURLConnection).apply {
         requestMethod = "POST"
@@ -231,20 +247,19 @@ suspend fun generateThreePrompts(
         readTimeout = 30000
     }
 
-    val systemInstruction = (
-        "You are a prompt planner. Given the user's instruction, produce strictly 3 sequential prompts "
-        "(Part 1, Part 2, Part 3) that maintain visual and character consistency across parts. "
-        "Return ONLY valid JSON with this exact shape: "
-        "{"prompts": ["prompt 1", "prompt 2", "prompt 3"]}"
-    )
+    val systemInstruction =
+        "You are a prompt planner. Given the user's instruction, produce strictly 3 sequential prompts " +
+        "(Part 1, Part 2, Part 3) that maintain visual and character consistency across parts. " +
+        "Return ONLY valid JSON with this exact shape: " +
+        "{\"prompts\": [\"prompt 1\", \"prompt 2\", \"prompt 3\"]}"
 
     val payload = JSONObject().apply {
         put("systemInstruction", JSONObject().apply {
-            put("parts", JSONArray().put(JSONObject().put("text", systemInstruction)))
+            put("parts", org.json.JSONArray().put(JSONObject().put("text", systemInstruction)))
         })
-        put("contents", JSONArray().put(
+        put("contents", org.json.JSONArray().put(
             JSONObject().apply {
-                put("parts", JSONArray().put(JSONObject().put("text", userInstruction)))
+                put("parts", org.json.JSONArray().put(JSONObject().put("text", userInstruction)))
             }
         ))
         put("generationConfig", JSONObject().apply {
@@ -263,7 +278,7 @@ suspend fun generateThreePrompts(
     connection.disconnect()
 
     if (responseCode !in 200..299) {
-        throw RuntimeException("HTTP $responseCode: $responseText")
+        throw RuntimeException("HTTP " + responseCode + ": " + responseText)
     }
 
     val root = JSONObject(responseText)
